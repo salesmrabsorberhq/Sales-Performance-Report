@@ -1,0 +1,182 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    function authEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function isBootstrappedOwner() {
+      return isVerified() && authEmailLower() == 'sales.mrabsorberhq@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedOwner()
+        || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidEmailString(val) {
+      return val is string
+        && val.size() >= 5
+        && val.size() <= 120
+        && val.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isValidTabList(listVal) {
+      return listVal is list
+        && listVal.size() <= 10
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() >= 1 && listVal[0].size() <= 32));
+    }
+
+    function isValidStaffDirectory(data) {
+      return data.keys().hasAll(['email', 'staffName', 'role', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'staffName', 'role', 'allowedTabs', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && isValidEmailString(data.email)
+        && data.staffName is string && data.staffName.size() >= 2 && data.staffName.size() <= 100
+        && data.role in ['head_of_sales', 'staff']
+        && (!('allowedTabs' in data) || isValidTabList(data.allowedTabs))
+        && isValidId(data.updatedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaffDashboardConfig(data) {
+      return data.keys().hasAll(['restrictStaffToPersonalView', 'recommendedWidgetIds', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly([
+          'restrictStaffToPersonalView',
+          'recommendedWidgetIds',
+          'allowedStaffTabs',
+          'lockSalesTargetToLoggedInStaff',
+          'allowStaffViewCompanyTargets',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && data.restrictStaffToPersonalView is bool
+        && data.recommendedWidgetIds is list
+        && data.recommendedWidgetIds.size() <= 12
+        && (data.recommendedWidgetIds.size() == 0 || (data.recommendedWidgetIds[0] is string && data.recommendedWidgetIds[0].size() <= 64))
+        && (!('allowedStaffTabs' in data) || isValidTabList(data.allowedStaffTabs))
+        && (!('lockSalesTargetToLoggedInStaff' in data) || data.lockSalesTargetToLoggedInStaff is bool)
+        && (!('allowStaffViewCompanyTargets' in data) || data.allowStaffViewCompanyTargets is bool)
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminEntry(data) {
+      return data.keys().hasAll(['email', 'grantedByUid', 'createdAt'])
+        && data.keys().hasOnly(['email', 'grantedByUid', 'createdAt'])
+        && isValidEmailString(data.email)
+        && isValidId(data.grantedByUid)
+        && data.createdAt is timestamp;
+    }
+
+    match /staffDirectory/{entryId} {
+      allow get: if isVerified() && isValidId(entryId) && (
+        isAdmin() || (resource != null && existing().email == authEmailLower())
+      );
+      allow list: if isVerified() && (
+        isAdmin() || existing().email == authEmailLower()
+      );
+
+      allow create: if isVerified()
+        && isValidId(entryId)
+        && isValidStaffDirectory(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().updatedByUid == request.auth.uid
+        && (
+          isAdmin()
+          || (incoming().email == authEmailLower() && incoming().role == 'staff' && !('allowedTabs' in incoming()))
+        );
+
+      allow update: if isVerified()
+        && isValidId(entryId)
+        && isValidStaffDirectory(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().updatedByUid == request.auth.uid
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'staffName', 'role', 'allowedTabs', 'updatedByUid', 'updatedAt']))
+          || (
+            existing().email == authEmailLower()
+            && incoming().email == existing().email
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['staffName', 'updatedByUid', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(entryId) && isAdmin();
+    }
+
+    match /appSettings/{settingId} {
+      allow get: if isVerified() && isValidId(settingId) && settingId == 'staffDashboardConfig';
+      allow list: if false;
+
+      allow create: if isValidId(settingId)
+        && settingId == 'staffDashboardConfig'
+        && isAdmin()
+        && isValidStaffDashboardConfig(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(settingId)
+        && settingId == 'staffDashboardConfig'
+        && isAdmin()
+        && isValidStaffDashboardConfig(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'restrictStaffToPersonalView',
+          'recommendedWidgetIds',
+          'allowedStaffTabs',
+          'lockSalesTargetToLoggedInStaff',
+          'allowStaffViewCompanyTargets',
+          'updatedByUid',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isVerified() && isValidId(adminUid) && (
+        request.auth.uid == adminUid || isBootstrappedOwner()
+      );
+      allow list: if isBootstrappedOwner();
+      allow create: if isValidId(adminUid)
+        && isBootstrappedOwner()
+        && isValidAdminEntry(incoming())
+        && incoming().grantedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(adminUid) && isBootstrappedOwner();
+    }
+  }
+}

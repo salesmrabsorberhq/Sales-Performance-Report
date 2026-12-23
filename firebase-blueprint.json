@@ -1,0 +1,132 @@
+{
+  "entities": {
+    "StaffDirectoryEntry": {
+      "title": "StaffDirectoryEntry",
+      "description": "Maps a staff member's verified Gmail address to their Master Sheet sales representative name, role, and optional per-staff allowed tab overrides.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Lowercase Gmail address of the staff member.",
+          "minLength": 5,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$"
+        },
+        "staffName": {
+          "type": "string",
+          "description": "Exact sales representative name matching the Master Sales Report.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "description": "Access role assigned to the user.",
+          "enum": ["head_of_sales", "staff"]
+        },
+        "allowedTabs": {
+          "type": "array",
+          "description": "Optional per-staff list of allowed dashboard tab IDs configured by the Owner."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the Head of Sales or self-linking user who last saved this mapping.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the mapping was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the mapping was last updated."
+        }
+      },
+      "required": ["email", "staffName", "role", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "StaffDashboardConfig": {
+      "title": "StaffDashboardConfig",
+      "description": "Department-wide visibility permissions per section title and Sales Target access rules managed by the Owner.",
+      "type": "object",
+      "properties": {
+        "restrictStaffToPersonalView": {
+          "type": "boolean",
+          "description": "When true, non-admin staff see only Owner-permitted tabs."
+        },
+        "allowedStaffTabs": {
+          "type": "array",
+          "description": "List of dashboard section/tab IDs that signed-in non-admin staff are allowed to view."
+        },
+        "lockSalesTargetToLoggedInStaff": {
+          "type": "boolean",
+          "description": "When true, only signed-in staff can access their own Personal Sales Target Scoreboard."
+        },
+        "allowStaffViewCompanyTargets": {
+          "type": "boolean",
+          "description": "When true, signed-in staff can also view overall company and team target tables in Sales Target."
+        },
+        "recommendedWidgetIds": {
+          "type": "array",
+          "description": "Ordered list of enabled personal dashboard modules shown to staff."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the Head of Sales who last updated the configuration.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when settings were last updated."
+        }
+      },
+      "required": ["restrictStaffToPersonalView", "recommendedWidgetIds", "updatedByUid", "updatedAt"]
+    },
+    "AdminRegistryEntry": {
+      "title": "AdminRegistryEntry",
+      "description": "Explicitly authorized Head of Sales / Admin UID registry for delegated administration.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Verified lowercase email of the administrator.",
+          "minLength": 5,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$"
+        },
+        "grantedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner who granted admin access.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin entry was created."
+        }
+      },
+      "required": ["email", "grantedByUid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/staffDirectory/{entryId}": {
+      "schema": { "$ref": "#/entities/StaffDirectoryEntry" },
+      "description": "Gmail-to-StaffName directory entries and optional per-staff allowed tab permissions."
+    },
+    "/appSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/StaffDashboardConfig" },
+      "description": "Singleton department dashboard configuration document (staffDashboardConfig)."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRegistryEntry" },
+      "description": "Delegated Head of Sales admin registry."
+    }
+  }
+}

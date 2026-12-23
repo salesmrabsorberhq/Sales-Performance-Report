@@ -1,0 +1,6 @@
+{
+  "name": "Mr. Absorber Sales Performance",
+  "description": "Executive sales performance report dashboard for Mr. Absorber with sheet import, branch and product analytics, team targets, and transaction ledger.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
